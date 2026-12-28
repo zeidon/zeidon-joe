@@ -19,6 +19,9 @@
 
 package com.quinsoft.zeidon.standardoe;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.quinsoft.zeidon.CursorPosition;
 import com.quinsoft.zeidon.IncludeFlags;
 import com.quinsoft.zeidon.View;
@@ -49,8 +52,17 @@ class EntitySpawner
         this.view = view;
     }
 
-    void spawnAccept()
+    /**
+     * First part of accepting the final version of a temporal subobject: spawns the
+     * deletes/excludes and returns the instances whose create/include must be spawned
+     * by spawnAcceptCreatesAndIncludes() once the subobject has been accepted.
+     *
+     * Call this before the version status/numbers are reset: it uses prevVersion to tell
+     * which instances were created/included after the createTemporal.
+     */
+    List<EntityInstanceImpl> spawnAccept()
     {
+        List<EntityInstanceImpl> createdOrIncluded = new ArrayList<>();
         EntityInstanceImpl ei = rootInstance;
         while ( ei != null &&
                 ( ei.getDepth() > rootInstance.getDepth() || ei == rootInstance ) )
@@ -66,14 +78,8 @@ class EntitySpawner
             // spawn the create/include.
             // If ei has a prev version then the instance was created/included before
             // the createTemporal so we don't need to spawn it here.
-            if ( ! ei.isHidden() && ei.getPrevVersion() == null )
-            {
-                if ( ei.isCreated() )
-                    spawnCreate( ei );
-
-                if ( ei.isIncluded() )
-                    spawnInclude( ei );
-            }
+            if ( ! ei.isHidden() && ei.getPrevVersion() == null && ( ei.isCreated() || ei.isIncluded() ) )
+                createdOrIncluded.add( ei );
 
             if ( ei.isHidden() )
                 // If ei is hidden then it's been del/exc and the spawn code handled all
@@ -81,6 +87,31 @@ class EntitySpawner
                 ei = ei.getNextNonDescendant();
             else
                 ei = ei.getNextHier();
+        }
+
+        return createdOrIncluded;
+    }
+
+    /**
+     * Second part of accepting the final version of a temporal subobject: spawns the
+     * creates/includes returned by spawnAccept().  This must be called after the instances
+     * are no longer versioned.  Spawning skips linked instances with a different version
+     * number, and the instances we need to spawn to are outside the temporal subobject
+     * (version 0), so while the instances still had the subobject's version number
+     * nothing was spawned.
+     */
+    void spawnAcceptCreatesAndIncludes( List<EntityInstanceImpl> createdOrIncluded )
+    {
+        for ( EntityInstanceImpl ei : createdOrIncluded )
+        {
+            if ( ei.isHidden() || ei.isDropped() )
+                continue;
+
+            if ( ei.isCreated() )
+                spawnCreate( ei );
+
+            if ( ei.isIncluded() )
+                spawnInclude( ei );
         }
     }
 

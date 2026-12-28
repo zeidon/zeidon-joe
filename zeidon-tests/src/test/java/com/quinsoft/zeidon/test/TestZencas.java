@@ -2000,7 +2000,28 @@ public class TestZencas
                RelinkInstanceToInstance( mFAProf, "PerProfileFinAidAwardPeriod", mFAProf, "FinAidAwardPeriod" );
                RelinkInstanceToInstance( mFAProf, "DisbFinAidAwardAssigned", mFAProf, "FinAidAward" );
                RelinkInstanceToInstance( mFAProf, "FinAidAward", mFAProf, "DisbFinAidAwardAssigned" );
-               Assert.assertTrue( "Error linked entities FinAidAwardDisbursement/PerPeriodFinAidAwardDisbursement ", mFAProf.cursor("FinAidAwardDisbursement").isLinked( mFAProf.cursor("PerPeriodFinAidAwardDisbursement")) );
+
+               // The new disbursement is spawned as a second PerPeriodFinAidAwardDisbursement under the
+               // period; the cursor stays on the first (2018) one, so look through all of them.
+               EntityInstance newDisb = mFAProf.cursor( "FinAidAwardDisbursement" ).getEntityInstance();
+               boolean found = false;
+               for ( EntityInstance ppd : mFAProf.cursor( "PerPeriodFinAidAwardDisbursement" ).eachEntity() )
+                   found = found || ppd.isLinked( newDisb );
+               Assert.assertTrue( "New FinAidAwardDisbursement was not spawned under PerProfileFinAidAwardPeriod", found );
+
+               // Commit, re-activate, and check that the new disbursement is saved under the period.
+               RESULT = CommitObjectInstance( mFAProf );
+               Assert.assertEquals( "Commit of mFAProf failed", 0, RESULT );
+               int profileId = mFAProf.cursor( "FinAidProfile" ).getAttribute( "ID" ).getInteger();
+               int disbId = newDisb.getAttribute( "ID" ).getInteger();
+
+               View profCheck = new QualificationBuilder( ViewToWindow.getTask() ).setLodDef( "mFAProf" )
+                                     .addAttribQual( "FinAidProfile", "ID", "=", profileId ).activate();
+               found = false;
+               for ( EntityInstance ppd : profCheck.cursor( "PerPeriodFinAidAwardDisbursement" ).eachEntity( "FinAidProfile" ) )
+                   found = found || ppd.getAttribute( "ID" ).getInteger() == disbId;
+               profCheck.drop();
+               Assert.assertTrue( "New disbursement " + disbId + " was not saved under PerProfileFinAidAwardPeriod", found );
 
            return 0;
         }

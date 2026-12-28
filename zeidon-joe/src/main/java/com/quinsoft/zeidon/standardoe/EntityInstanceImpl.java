@@ -2004,11 +2004,15 @@ class EntityInstanceImpl implements EntityInstance
         assert newStatus == VersionStatus.UNACCEPTED || newStatus == VersionStatus.NONE :
             "Internal error: unsupported double versioning " + newStatus;
 
-        // Spawn the changes to linked instances if this is the final version.
+        // Spawn the changes to linked instances if this is the final version.  Deletes/excludes
+        // are spawned now.  Creates/includes are spawned after the accept (see below), but we
+        // need to find them now, while prevVersion still tells us which instances are new.
+        EntitySpawner spawner = null;
+        List<EntityInstanceImpl> createdOrIncluded = null;
         if ( newStatus == VersionStatus.NONE )
         {
-            EntitySpawner spawner = new EntitySpawner( this );
-            spawner.spawnAccept();
+            spawner = new EntitySpawner( this );
+            createdOrIncluded = spawner.spawnAccept();
         }
 
         for ( final EntityInstanceImpl ei : getChildrenHier( true, false ) ) // Loop through all, including excluded.
@@ -2035,6 +2039,12 @@ class EntityInstanceImpl implements EntityInstance
         // Now go through and drop any dead instances.  We do it here after all the
         // chain pointers have been changed.
         dropDeadChildren();
+
+        // Now that the instances are no longer versioned, spawn the creates/includes to
+        // linked instances outside the temporal subobject.  Spawning skips linked instances
+        // with a different version number, so this can't be done before the accept.
+        if ( spawner != null )
+            spawner.spawnAcceptCreatesAndIncludes( createdOrIncluded );
 
         // If we're not going to run accept on linked instances then we might not be done
         // So we can assert.
