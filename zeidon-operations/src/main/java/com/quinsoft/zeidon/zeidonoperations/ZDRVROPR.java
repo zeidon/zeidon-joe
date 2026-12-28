@@ -1187,12 +1187,6 @@ fopFactory.setUserConfig(new File("C:/Temp/mycfg.xml"));
        public String  getValue( ) { return( m_csValue ); }
        public void setValue( String csValue ) { m_csValue = csValue; }
 
-       @Override
-    protected void finalize( ) throws Throwable
-       {
-       // TraceLineI( "ZHTML_Attribute::dtor for: ", m_t );
-       }
-
     } // end of: private class ZHTML_Attribute
 
 
@@ -1223,13 +1217,6 @@ fopFactory.setUserConfig(new File("C:/Temp/mycfg.xml"));
        private ZHTML_TagAttributeList( )
        {
           m_list = new ArrayList<ZHTML_Attribute>( );
-          ClearInit( );
-       }
-
-       // Delete attribute list.
-       @Override
-    protected void finalize( ) throws Throwable
-       {
           ClearInit( );
        }
 
@@ -1470,13 +1457,6 @@ fopFactory.setUserConfig(new File("C:/Temp/mycfg.xml"));
           m_pTAL = null;
           m_lIdx = 0;
           m_chPrev = 0;
-       }
-
-       @Override
-    protected void finalize( ) throws Throwable
-       {
-          if ( m_pTAL != null )
-             m_pTAL.ClearInit( ); // it should have been deleted by external code
        }
 
        // Determine if the specified character is whitespace or not.
