@@ -462,12 +462,7 @@ class CommitToSqlWithDbGeneratedKeys extends AbstractCommitToDb
                 if ( ei.dbhForeignKey == false ) // But only if it doesn't need a fk set.
                     continue;
 
-            view.cursor( entityDef ).setCursor( ei );
-            dbHandler.updateEntity( view, ei );
-
-            // Flag all linked entities (including 'ei') as having been updated.
-            for ( EntityInstanceImpl linked : ei.getAllLinkedInstances() )
-                linked.dbhUpdated = true;
+            updateEntity( view, ei );
         }
     }
 

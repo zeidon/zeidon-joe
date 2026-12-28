@@ -88,6 +88,27 @@ abstract class AbstractCommitToDb implements Committer
     }
 
     /**
+     * Writes an updated entity to the DB and flags it and its linked instances as updated,
+     * so they aren't written again and cleanupOI resets their update flags.
+     *
+     * If only the FKs were updated (the EI has no update authority; see
+     * CommitMultipleOIs) we don't flag the linked instances.  Linked instances share attribute
+     * values, so flagging them would make cleanupOI clear update flags for changes that weren't
+     * written, e.g. a linked instance in another OI that has update authority.
+     */
+    protected void updateEntity( View view, EntityInstanceImpl ei )
+    {
+        view.cursor( ei.getEntityDef() ).setCursor( ei );
+        dbHandler.updateEntity( view, ei );
+
+        if ( ei.dbhUpdateForeignKeysOnly )
+            return;
+
+        for ( EntityInstanceImpl linked : ei.getAllLinkedInstances() )
+            linked.dbhUpdated = true;
+    }
+
+    /**
      * Called after a commit. Reset the entity/attribute update flags to false,
      * remove deleted entities from the OI.
      * @param oi
@@ -134,10 +155,21 @@ abstract class AbstractCommitToDb implements Committer
                     linked.flagAllChildrenAsLazyLoaded();
                 }
 
-                for ( AttributeDef AttributeDef : entityDef.getAttributes() )
+                // Linked instances share their persistent attribute values (and so the
+                // attribute updated flags), including linked instances in other OIs.  Only
+                // clear the flags if this commit wrote the row (dbhUpdated is set on every
+                // linked instance after an update).  Otherwise, e.g. when the entity was only
+                // included here and has no update permission, clearing them would lose
+                // changes that another OI still needs to commit.  Keys are handled by the
+                // include/exclude logic so we always clear those.
+                boolean written = linked.dbhUpdated || linked.dbhCreated;
+                for ( AttributeDef attributeDef : entityDef.getAttributes() )
                 {
-                    if ( AttributeDef.isPersistent() )
-                        linked.getInternalAttribute( AttributeDef ).setUpdated( false );
+                    if ( ! attributeDef.isPersistent() )
+                        continue;
+
+                    if ( written || attributeDef.isKey() || attributeDef.isForeignKey() || attributeDef.isAutoSeq() )
+                        linked.getInternalAttribute( attributeDef ).setUpdated( false );
                 }
             }
         }

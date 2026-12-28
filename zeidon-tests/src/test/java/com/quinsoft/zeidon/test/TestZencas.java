@@ -2297,14 +2297,49 @@ public class TestZencas
             	mPerTst.cursor("Person").getAttribute("EmergencyContactName").setValue("Test Name");
             */
 
-            // mUserTst has "Address" under "Person". Error on commit.
+            // mUserTst has "Address" under "Person".  Person only has include/exclude authority in
+            // mUserTst and, because Address has permissions, Person isn't a read-only subobject root.
+            // So committing mUserTst by itself while the linked mPerTst.Person has a pending change
+            // must fail: mUserTst isn't allowed to write that change.
             RESULT = ActivateEmptyObjectInstance( mUserTst, "mUserTst", ViewToWindow, zSINGLE );
             mUserTst.setName("mUserTst");
             RESULT = CreateEntity( mUserTst, "User", zPOS_AFTER );
             mUserTst.cursor("User").getAttribute("UserName").setValue("TestUser");
             mUserTst.cursor( "Person" ).includeSubobject( mPerTst.cursor( "Person" ), CursorPosition.NEXT );
-            mUserTst.commit();
-                       
+            try
+            {
+                mUserTst.commit();
+                Assert.fail( "Committing mUserTst by itself should fail: Person has no update authority in mUserTst" );
+            }
+            catch ( ZeidonException e )
+            {
+                Assert.assertTrue( "Unexpected commit error: " + e.getMessage(),
+                                   e.getMessage().contains( "does not have update authority" ) );
+            }
+
+            // The permission check happens before anything is written, so both OIs are unchanged.
+            // Committing them together works: the update authority comes from mPerTst.Person, and
+            // the change and the include are saved in one transaction.
+            // (commitMultipleOis needs the real views, not the zVIEW wrappers.)
+            ViewToWindow.getTask().commitMultipleOis( mUserTst.getView(), mPerTst.getView() );
+            int userId = mUserTst.cursor("User").getAttribute("ID").getInteger();
+            mPerTst.drop();
+            mUserTst.drop();
+
+            RESULT = ActivateObjectInstance( mPerTst, "mPerTst", ViewToWindow, vTempViewVar_0, zSINGLE );
+            if ( bBlank )
+                Assert.assertTrue( "Commit together: EmergencyContactName should be blank but has a value.",
+                                   mPerTst.cursor("Person").getAttribute("EmergencyContactName").getString().length() == 0 );
+            else
+                Assert.assertTrue( "Commit together: EmergencyContactName should be 'Test Name' but is blank.",
+                                   mPerTst.cursor("Person").getAttribute("EmergencyContactName").getString().length() > 0 );
+
+            View userCheck = new QualificationBuilder( ViewToWindow.getTask() ).setLodDef( "mUserTst" )
+                                 .addAttribQual( "User", "ID", "=", userId ).activate();
+            Assert.assertTrue( "Commit together: the included Person was not saved with the new User",
+                               userCheck.cursor( "Person" ).checkExistenceOfEntity().isSet() &&
+                               userCheck.cursor( "Person" ).getAttribute( "ID" ).getInteger() == 18808 );
+
         	return 0;
 
         }

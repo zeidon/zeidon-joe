@@ -378,12 +378,7 @@ class CommitToDbUsingGenkeyHandler extends AbstractCommitToDb
             if ( ei.dbhCreated || ei.dbhDeleted )
                 continue;
 
-            view.cursor( entityDef ).setCursor( ei );
-            dbHandler.updateEntity( view, ei );
-
-            // Flag all linked entities (including 'ei') as having been updated.
-            for ( EntityInstanceImpl linked : ei.getAllLinkedInstances() )
-                linked.dbhUpdated = true;
+            updateEntity( view, ei );
 
             ei.dbhSeqUpdated = false;
         }
