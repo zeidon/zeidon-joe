@@ -101,8 +101,8 @@ public class TestApiAuthentication
             .getAttribute("ClientName").setValue("Test")
             .getAttribute("SignatureAlgorithm").setValue("SHA256withECDSA")
             .getAttribute( "KeyType" ).setValue( "EC" )
-            .getAttribute( "ClientPublicKey" ).setValue( "MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEK3oAJIfw+yPunvB1cth2CnPI0sT6/JGSt3HJ2gcb98/A2iumbIJEcxnbEbFcj9YSH+Ohf3X+bYmau2n+tnV7yw==" )
-            .getAttribute( "ClientPrivateKey" ).setValue( "MD4CAQAwEAYHKoZIzj0CAQYFK4EEAAoEJzAlAgEBBCDHGA+od6+2ofMrKaRhHNLIWRU/tEglmPvGwMVObSAxhw==" );
+            .getAttribute( "ClientPublicKey" ).setValue( "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkF6oIf/L+oCwxbqGVr44dhczZF+/L5pK2SFXOxSyDqlBj1YAno1sLHgfmJN7nXs5fKlW3D1s4aXvXcwVv9XVug==" )
+            .getAttribute( "ClientPrivateKey" ).setValue( "MEECAQAwEwYHKoZIzj0CAQYIKoZIzj0DAQcEJzAlAgEBBCB+2IhrZDd5V7NSTzeLB95QHFlmaDYRdUGmpjmxF5xFBg==" );
 
         return config;
     }
@@ -116,8 +116,8 @@ public class TestApiAuthentication
             .getAttribute("ClientName").setValue("Test")
             .getAttribute("SignatureAlgorithm").setValue("SHA256withECDSA")
             .getAttribute( "KeyType" ).setValue( "EC" )
-            .getAttribute( "ClientPublicKey" ).setValue( "MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAEtdI+sXKwxyfFjHBniTP/q2AxskiWK5bOShNyfYGyicKmzlkd7RJ/sW0vdadtr7z6EZU1V0xGWZEusaV0Wu3eVw==" )
-            .getAttribute( "ClientPrivateKey" ).setValue( "MD4CAQAwEAYHKoZIzj0CAQYFK4EEAAoEJzAlAgEBBCDduhpwvxYh6qsmULG5b9o4G+Qm/b1Jb5sybYxFYwTktg==" );
+            .getAttribute( "ClientPublicKey" ).setValue( "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1hDte3PxZ5C3WaMpLYLFxF4j17GOAbXD53Muvax8kR4YpFsp/UUmH1+RYT6ZjjLtXaBz0eLaoVhn1mU+HVXcNw==" )
+            .getAttribute( "ClientPrivateKey" ).setValue( "MEECAQAwEwYHKoZIzj0CAQYIKoZIzj0DAQcEJzAlAgEBBCB35IFtsAdvcBIT7G/wT3/XCVh0w0oRMm7OBgbj8Gxq2w==" );
 
         return config;
     }

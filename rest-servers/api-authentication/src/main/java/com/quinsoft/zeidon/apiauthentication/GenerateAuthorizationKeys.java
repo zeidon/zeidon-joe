@@ -65,7 +65,7 @@ public class GenerateAuthorizationKeys
                 .getAttribute( "SignatureAlgorithm" ).setValue( "SHA256withECDSA" )
                 .getAttribute( "KeyType" ).setValue( keyType );
 
-        ECGenParameterSpec ecSpec = new ECGenParameterSpec("secp256k1");
+        ECGenParameterSpec ecSpec = new ECGenParameterSpec("secp256r1");
         KeyPairGenerator g = KeyPairGenerator.getInstance( keyType );
         g.initialize(ecSpec, new SecureRandom());
         KeyPair keypair = g.generateKeyPair();
