@@ -1283,6 +1283,30 @@ class EntityInstanceImpl implements EntityInstance
         return true;
     }
 
+    /**
+     * Drops every dead descendant of this instance (see isDead()).  Used after a
+     * temporal subobject or entity is accepted, because versioned instances are never
+     * dead and so are kept until the accept.  When a dead instance is dropped its own
+     * children go with it, so the scan skips over them.
+     */
+    private void dropDeadChildren()
+    {
+        EntityInstanceImpl search = getNextHier();
+        while ( search != null && search.getDepth() > this.getDepth() )
+        {
+            if ( search.isDead() )
+            {
+                // Get the last hier now before we drop it.  This way we can skip over
+                // dropping all the child entities.
+                EntityInstanceImpl t = search.getLastChildHier().getNextHier();
+                search.dropEntity();
+                search = t;
+            }
+            else
+                search = search.getNextHier();
+        }
+    }
+
     boolean temporalVersionMatch( EntityInstanceImpl ei )
     {
         // If neither are versioned then they match.
@@ -2010,20 +2034,7 @@ class EntityInstanceImpl implements EntityInstance
 
         // Now go through and drop any dead instances.  We do it here after all the
         // chain pointers have been changed.
-        EntityInstanceImpl search = getNextHier();
-        while ( search != null && search.getDepth() > this.getDepth() )
-        {
-            if ( search.isDead() )
-            {
-                // Get the last hier now before we drop it.  This way we can skip over
-                // dropping all the child entities.
-                EntityInstanceImpl t = search.getLastChildHier().getNextHier();
-                search.dropEntity();
-                search = t;
-            }
-            else
-                search = search.getNextHier();
-        }
+        dropDeadChildren();
 
         // If we're not going to run accept on linked instances then we might not be done
         // So we can assert.
@@ -2171,6 +2182,14 @@ class EntityInstanceImpl implements EntityInstance
                 linked.setPersistentAttributes( ei );
             } );
         }
+
+        // Drop any child instances that are now dead.  While the entity was versioned,
+        // isDead() was always false, so a child that was e.g. included and then excluded
+        // stayed in the OI with both flags set and would be committed as an include.
+        // acceptSubobject() does the same.  If the children are still
+        // versioned (the parent is in a temporal subobject) nothing is dead yet and the
+        // outer acceptSubobject() will clean up.
+        dropDeadChildren();
 
         if ( newVersionStatus == VersionStatus.NONE )
         {
