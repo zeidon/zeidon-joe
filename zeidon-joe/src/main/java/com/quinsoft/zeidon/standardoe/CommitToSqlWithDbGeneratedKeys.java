@@ -506,6 +506,11 @@ class CommitToSqlWithDbGeneratedKeys extends AbstractCommitToDb
                 continue;
             }
 
+            // ...and the same direction.  In a recursive relationship (e.g. Person ->
+            // MailingPerson) the token alone doesn't say which row holds the FK.
+            if ( linkedEntityDef.isErRelLink() != entityDef.isErRelLink() )
+                continue;
+
             // Now check to see if the parents are linked.
             EntityInstanceImpl linkParent = linked.getParent();
             for ( EntityInstanceImpl parentLinked : linkParent.getLinkedInstances() )
@@ -550,6 +555,13 @@ class CommitToSqlWithDbGeneratedKeys extends AbstractCommitToDb
             // the same as the relationship of the original EI.
             if ( linkedEntityDef.getErRelToken() != entityDef.getErRelToken() )
                 continue; // Nope.
+
+            // 'linked' is the inverse of ei (parent and child swapped), so it must be
+            // reached from the other end of the relationship.  If it's the same end then
+            // it's a recursive relationship going the other way: A->B and B->A are
+            // different rows (each child holds its own FK), so it's not a duplicate.
+            if ( linkedEntityDef.isErRelLink() == entityDef.isErRelLink() )
+                continue;
 
             // OK, we have an EI ('linked') that has the same relationship as
             // ei.  Check to see if the parent of 'linked' (grandParent)
