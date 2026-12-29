@@ -581,6 +581,14 @@ class CommitToSqlWithDbGeneratedKeys extends AbstractCommitToDb
                 }
                 else
                 {
+                    // Only the relationship between ei and its parent is being excluded.  If
+                    // srcInstance is under ei then this FK (in ei) belongs to the relationship
+                    // with one of ei's children, which isn't changing, so leave it alone.
+                    // E.g. excluding Employee.Territory must not null Territory.REGIONID,
+                    // the FK to Territory's child Region.
+                    if ( childInstance != ei )
+                        continue;
+
                     // If the foreign key is a key to the target entity, then
                     // we cannot null the key because we would lose the
                     // capability of updating the entity (in this case it

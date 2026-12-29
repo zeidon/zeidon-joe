@@ -3,6 +3,7 @@ package com.quinsoft.zeidon.test;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -66,20 +67,49 @@ public class TestNorthwindCommit
         return count;
     }
 
+    private Connection connect() throws Exception
+    {
+        String db = getClass().getClassLoader().getResource( "testdata/northwind/data/northwind.sqlite" ).getPath();
+        return DriverManager.getConnection( "jdbc:sqlite:" + db );
+    }
+
     /**
-     * Remove the test row so each run starts clean.  This uses JDBC instead of excluding the
-     * Territory because that exclude currently fails in CommitToSqlWithDbGeneratedKeys: it
-     * nulls Territory.REGIONID (the FK to the Region child) and REGIONID is required.
+     * Remove the test row with JDBC so each run starts clean, even if a test failed before it
+     * could exclude the territory itself.
      */
     private void removeTestRow() throws Exception
     {
-        String db = getClass().getClassLoader().getResource( "testdata/northwind/data/northwind.sqlite" ).getPath();
-        try ( Connection conn = DriverManager.getConnection( "jdbc:sqlite:" + db );
+        try ( Connection conn = connect();
               PreparedStatement stmt = conn.prepareStatement( "DELETE FROM employeeterritories WHERE EmployeeID = ? AND TerritoryID = ?" ) )
         {
             stmt.setInt( 1, EMPLOYEE_ID );
             stmt.setString( 2, TERRITORY_ID );
             stmt.executeUpdate();
+        }
+    }
+
+    private void insertTestRow() throws Exception
+    {
+        try ( Connection conn = connect();
+              PreparedStatement stmt = conn.prepareStatement( "INSERT INTO employeeterritories ( EmployeeID, TerritoryID ) VALUES ( ?, ? )" ) )
+        {
+            stmt.setInt( 1, EMPLOYEE_ID );
+            stmt.setString( 2, TERRITORY_ID );
+            stmt.executeUpdate();
+        }
+    }
+
+    private Integer getTerritoryRegionId() throws Exception
+    {
+        try ( Connection conn = connect();
+              PreparedStatement stmt = conn.prepareStatement( "SELECT RegionID FROM territories WHERE TerritoryID = ?" ) )
+        {
+            stmt.setString( 1, TERRITORY_ID );
+            try ( ResultSet rs = stmt.executeQuery() )
+            {
+                Assert.assertTrue( "Test territory " + TERRITORY_ID + " not found", rs.next() );
+                return (Integer) rs.getObject( 1 );
+            }
         }
     }
 
@@ -119,5 +149,34 @@ public class TestNorthwindCommit
         View check = activateEmployee();
         Assert.assertEquals( "Employee should have the test territory once", 1, countTerritory( check ) );
         check.drop();
+    }
+
+    /**
+     * Exclude a many-to-many child (Employee.Territory) that has its own child loaded
+     * (Territory.Region, FK Territory.REGIONID).  Only the EmployeeTerritories row should be
+     * deleted.  CommitToSqlWithDbGeneratedKeys used to null Territory.REGIONID too, which fails
+     * because REGIONID is required (and would orphan the territory if it weren't).
+     */
+    @Test
+    public void testExcludeManyToManyWithLoadedChild() throws Exception
+    {
+        Integer regionId = getTerritoryRegionId();
+        insertTestRow();
+
+        View emp = activateEmployee();
+        EntityCursor territory = emp.cursor( "Territory" );
+        Assert.assertTrue( "Employee should have the test territory",
+                           territory.setFirst( "TerritoryId", TERRITORY_ID ).isSet() );
+        Assert.assertTrue( "Territory's Region child should be loaded",
+                           emp.cursor( "Region" ).checkExistenceOfEntity().isSet() );
+
+        territory.excludeEntity();
+        emp.commit();
+        emp.drop();
+
+        View check = activateEmployee();
+        Assert.assertEquals( "Test territory should be excluded", 0, countTerritory( check ) );
+        check.drop();
+        Assert.assertEquals( "Territory.RegionID should not change", regionId, getTerritoryRegionId() );
     }
 }
