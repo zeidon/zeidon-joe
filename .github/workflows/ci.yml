@@ -2,6 +2,14 @@ name: Zeidon CI
 
 on:
   push:
+  # Manual run: Actions tab > Zeidon CI > Run workflow (pick a branch), or
+  #   gh workflow run ci.yml --ref <branch> [-f deploy=true]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Publish a snapshot to Maven Central after the build and tests pass'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -33,10 +41,19 @@ jobs:
     - name: Build and test
       run: mvn --batch-mode install
 
-    # Publish a snapshot only from current-dev, and only after the build and tests pass.
+    # Publish a snapshot after the build and tests pass: on every push to current-dev, or on a
+    # manual run of any branch with "deploy" checked.  Only SNAPSHOT versions are published here;
+    # releases go through release.yml.
     - name: Publish snapshot
-      if: github.ref == 'refs/heads/current-dev'
-      run: mvn --batch-mode deploy -DskipTests=true -P 'deploy,!test-projects'
+      if: github.ref == 'refs/heads/current-dev' || inputs.deploy
+      run: |
+        version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+        echo "Version: $version"
+        case "$version" in
+          *-SNAPSHOT) ;;
+          *) echo "::error::$version is not a SNAPSHOT; publish releases with release.yml"; exit 1 ;;
+        esac
+        mvn --batch-mode deploy -DskipTests=true -P 'deploy,!test-projects'
       env:
         MAVEN_USERNAME: ${{ secrets.nexus_username }}
         MAVEN_PASSWORD: ${{ secrets.nexus_password }}

@@ -28,6 +28,16 @@ jobs:
         with:
           node-version: '22'
 
+      # Releases only: autoPublish is on, so a release version is published to Maven Central for
+      # good.  Snapshots are published by ci.yml (run it by hand with "deploy" checked).
+      - name: Check the version is a release
+        run: |
+          version=$(mvn --batch-mode -q help:evaluate -Dexpression=project.version -DforceStdout)
+          echo "Version: $version"
+          case "$version" in
+            *-SNAPSHOT) echo "::error::$version is a SNAPSHOT; run ci.yml with deploy checked instead"; exit 1 ;;
+          esac
+
       # Same as "deploy-joe.sh release": publishes through central-publishing-maven-plugin.
       - name: Release Maven package
         run: mvn --batch-mode -P 'deploy,!test-projects' clean install deploy -DskipTests=true
