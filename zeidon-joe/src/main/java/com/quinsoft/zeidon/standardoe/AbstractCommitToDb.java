@@ -177,4 +177,127 @@ abstract class AbstractCommitToDb implements Committer
         oi.setUpdated( false );
         oi.setUpdatedFile( false );
     }
+
+    /**
+     * Called after ei's include or exclude has been written to the DB.  Flags the linked
+     * instances that represent the same physical relationship (dbhIncluded/dbhExcluded) so
+     * it isn't written again.  Linked instances can be in other OIs; cleanupOI() then clears
+     * their include/exclude flags.
+     * <p>
+     * Phase I: a linked twin of ei, reached from the same end of the relationship, under a
+     * parent that is linked to ei's parent.  Phase II: the inverse, a linked twin of ei's
+     * parent under a linked twin of ei, reached from the other end.  The direction matters
+     * for recursive relationships, where P1-&gt;P2 and P2-&gt;P1 are different rows.
+     */
+    protected void markDuplicateRelationships(EntityInstanceImpl ei)
+    {
+        EntityInstanceImpl parent = ei.getParent();
+        EntityDef         entityDef = ei.getEntityDef();
+
+        // Duplicate relationship searching phase I, see if a linked instance to
+        // the target instance in the same object instance represents the
+        // same relationship type AND has the same parent.
+        for ( EntityInstanceImpl linked : ei.getLinkedInstances() )
+        {
+            // Check to make sure linked EI has a parent--it is possible for a root
+            // to be flagged as included and we don't care about roots.
+            if ( linked.isDeleted() || linked.getParent() == null )
+                continue;
+
+            if ( ei.isExcluded() )
+            {
+                if ( ! linked.isExcluded() )
+                    continue;
+            }
+            else
+            {
+                if ( ! linked.isIncluded() )
+                    continue;
+            }
+
+            EntityDef linkedEntityDef = linked.getEntityDef();
+
+            // Linked EI must have the same relationship and it can't be derived.
+            if ( linkedEntityDef.getErRelToken() != entityDef.getErRelToken() ||
+                 linkedEntityDef.isDerivedPath() )
+            {
+                continue;
+            }
+
+            // ...and the same direction.  In a recursive relationship (e.g. Person ->
+            // MailingPerson) the token alone doesn't say which row holds the FK.
+            if ( linkedEntityDef.isErRelLink() != entityDef.isErRelLink() )
+                continue;
+
+            // Now check to see if the parents are linked.
+            EntityInstanceImpl linkParent = linked.getParent();
+            for ( EntityInstanceImpl parentLinked : linkParent.getLinkedInstances() )
+            {
+                if ( parentLinked == parent )
+                {
+                    if ( ei.isExcluded() )
+                        linked.dbhExcluded = true;
+                    else
+                        linked.dbhIncluded = true;
+
+                    break;
+                }
+            }
+        } // for each linked instance...
+
+        // Duplicate relationship searching, phase II, see if the parent of
+        // the instance has a linked instance representing the same relationship
+        // type which is also a child of one of the targets linked instances.
+
+        // If the parent isn't linked then there are no duplicate relationships.
+        if ( parent.getLinkedInstances().size() == 0 )
+            return;
+
+        for ( EntityInstanceImpl linked : parent.getLinkedInstances() )
+        {
+            // Check for appropriate include/exclude flag.
+            if ( ei.isExcluded() )
+            {
+                if ( ! linked.isExcluded() )
+                    continue;
+            }
+            else
+            {
+                if ( ! linked.isIncluded() )
+                    continue;
+            }
+
+            EntityDef linkedEntityDef = linked.getEntityDef();
+
+            // Check to see if the relationship for the EI linked to the parent is
+            // the same as the relationship of the original EI.
+            if ( linkedEntityDef.getErRelToken() != entityDef.getErRelToken() )
+                continue; // Nope.
+
+            // 'linked' is the inverse of ei (parent and child swapped), so it must be
+            // reached from the other end of the relationship.  If it's the same end then
+            // it's a recursive relationship going the other way: A->B and B->A are
+            // different rows (each child holds its own FK), so it's not a duplicate.
+            if ( linkedEntityDef.isErRelLink() == entityDef.isErRelLink() )
+                continue;
+
+            // OK, we have an EI ('linked') that has the same relationship as
+            // ei.  Check to see if the parent of 'linked' (grandParent)
+            // is linked with ei.  If they are linked then 'linked'
+            // has the same physical relationship as ei.
+            EntityInstanceImpl grandParent = linked.getParent();
+            for ( EntityInstanceImpl gp : ei.getLinkedInstances() )
+            {
+                if ( gp == grandParent )
+                {
+                    if ( ei.isExcluded() )
+                        linked.dbhExcluded = true;
+                    else
+                        linked.dbhIncluded = true;
+
+                    break;
+                }
+            }
+        } // for each linked instance of parent...
+    } // markDuplicateRelationships()
 }
