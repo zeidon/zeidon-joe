@@ -186,17 +186,16 @@ public class TestPerygrene
 		Collections.reverse( found );
 		Assert.assertEquals( "setLast/setPrev within " + scope, expected, found );
 
-		// setFirst/setNext/setPrev with an attribute value.  (setLast with an attribute value
-		// and scoping isn't implemented in the engine, so start setPrev from setLast( scope ).)
+		// setFirst/setNext/setLast/setPrev with an attribute value.
 		Assert.assertTrue( er.setFirst( "Name", "ID", scope ).isSet() );
 		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
 		Assert.assertFalse( "DriverShift has one ID", er.setNext( "Name", "ID", scope ).isSet() );
-		Assert.assertNotEquals( "ID", expected.get( expected.size() - 1 ) );
-		Assert.assertTrue( er.setLast( scope ).isSet() );
-		Assert.assertTrue( er.setPrev( "Name", "ID", scope ).isSet() );
+		Assert.assertTrue( er.setLast( "Name", "ID", scope ).isSet() );
+		Assert.assertEquals( "ID", er.getAttribute( "Name" ).getString() );
 		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
 		Assert.assertFalse( "DriverShift has one ID", er.setPrev( "Name", "ID", scope ).isSet() );
 		Assert.assertFalse( "LastName is only in a nested entity", er.setFirst( "Name", "LastName", scope ).isSet() );
+		Assert.assertFalse( "LastName is only in a nested entity", er.setLast( "Name", "LastName", scope ).isSet() );
 
 		// setPosition within the scope.
 		Assert.assertTrue( er.setPosition( expected.size() - 1, scope ).isSet() );

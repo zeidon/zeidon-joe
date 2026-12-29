@@ -2252,8 +2252,20 @@ class EntityCursorImpl implements EntityCursor
 	@Override
     public CursorResult setLast( AttributeDef attribute, Object value, EntityDef scopingEntity )
     {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException( "Not written yet" );
+        if ( scopingEntity == null || scopingEntity == getEntityDef().getParent() )
+            return setLast( attribute, value );
+
+        currentIterator = scopedIterator( scopingEntity )
+                                    .forEntityDef( getEntityDef() )
+                                    .setCursor( this )
+                                    .withAttributeValue( attribute, value )
+                                    .setLast()
+                                    .build();
+        if ( ! currentIterator.hasPrev() ) // Is there a matching entity?
+            return CursorResult.NULL;
+
+        currentIterator.prev();
+        return CursorResult.SET;
     }
 
 	@Override
