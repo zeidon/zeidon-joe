@@ -8,37 +8,34 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up JDK 8
-      uses: actions/setup-java@v2
-      with:
-        java-version: '8'
-        distribution: 'adopt'
-        settings-path: ${{ github.workspace }} # location for the settings.xml file
-    - uses: actions/setup-node@v2
-      with:
-        node-version: '16'
+    - uses: actions/checkout@v4
 
-    - name: Build with Maven
-      if: github.ref == 'refs/heads/current-dev'
-      run: mvn install
-
-    - uses: actions/checkout@v3
-    - name: Set up Maven Central Repository
-      uses: actions/setup-java@v3
+    # One setup-java step installs JDK 21 and writes settings.xml with the Maven Central
+    # credentials (server id "central", as in the pom) and the GPG key for signing.
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
       with:
-        java-version: '8'
-        distribution: 'adopt'
-        server-id: ossrh
+        java-version: '21'
+        distribution: 'temurin'
+        cache: maven
+        server-id: central
         server-username: MAVEN_USERNAME
         server-password: MAVEN_PASSWORD
-        gpg-private-key: ${{ secrets.gpg_private_key }} # Value of the GPG private key to import
-        gpg-passphrase: GPG_PASSPHRASE # env variable for GPG private key passphrase
+        gpg-private-key: ${{ secrets.gpg_private_key }}
+        gpg-passphrase: GPG_PASSPHRASE
 
-    - name: Publish package
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Build and test
+      run: mvn --batch-mode install
+
+    # Publish a snapshot only from current-dev, and only after the build and tests pass.
+    - name: Publish snapshot
+      if: github.ref == 'refs/heads/current-dev'
       run: mvn --batch-mode deploy -DskipTests=true -P 'deploy,!test-projects'
       env:
         MAVEN_USERNAME: ${{ secrets.nexus_username }}
