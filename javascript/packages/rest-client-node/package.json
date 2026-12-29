@@ -15,5 +15,8 @@
       "got": "^11.8.2",
       "@zeidon/core": "2.1.0",
       "@zeidon/rest-client": "2.1.0"
+  },
+  "overrides": {
+      "@types/node": "^16.18.101"
   }
 }
