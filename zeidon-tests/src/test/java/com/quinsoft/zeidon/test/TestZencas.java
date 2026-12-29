@@ -2225,7 +2225,22 @@ public class TestZencas
             zVIEW    vTempViewVar_0 = new zVIEW( );
             int RESULT=0;
             boolean bBlank = true;
-            
+
+            // Each run creates and commits new "TestUser" users for Person 18808; delete the
+            // ones earlier runs left behind.  Deleting a User only excludes its Person (PDELETE E).
+            View oldTestUsers = new QualificationBuilder( ViewToWindow.getTask() ).setLodDef( "mUserTst" )
+                                     .addAttribQual( "User", "UserName", "=", "TestUser" )
+                                     .addAttribQual( "AND" )
+                                     .addAttribQual( "Person", "ID", "=", 18808 )
+                                     .multipleRoots()
+                                     .activate();
+            if ( oldTestUsers.cursor( "User" ).checkExistenceOfEntity().isSet() )
+            {
+                oldTestUsers.cursor( "User" ).deleteAll();
+                oldTestUsers.commit();
+            }
+            oldTestUsers.drop();
+
             // First had this error at HFI.
             // I am able to re-create this here, but only when "Address" is under "Person", even though we don't update "Address".
             o_fnLocalBuildQualmPerson( ViewToWindow, vTempViewVar_0, 18808 );
