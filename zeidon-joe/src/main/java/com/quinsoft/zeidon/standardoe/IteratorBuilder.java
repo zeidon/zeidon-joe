@@ -67,6 +67,7 @@ public class IteratorBuilder
     private boolean              setLast           = false;
     private boolean              directChildren    = false;
     private boolean              includeHierParent = false;
+    private boolean              withinRecursionLevel = false;
     private EntityCursorImpl     cursor;
     private ViewImpl             view;
     private EntityDef            targetEntityDef;
@@ -353,6 +354,17 @@ public class IteratorBuilder
                 else
                     currentInstance = scopingInstance;
             }
+
+            // If requested (cursor navigation within a scoping entity) and the scoping entity is
+            // part of a recursive structure then don't search the lower levels of the recursion.
+            EntityDef scopingDef = scopingInstance.getEntityDef();
+            if ( withinRecursionLevel && ( scopingDef.isRecursiveParent() || scopingDef.isRecursive() ) )
+            {
+                RecursiveScopeTraverser recursiveTraverser = new RecursiveScopeTraverser( traverser, scopingInstance );
+                traverser = recursiveTraverser;
+                if ( setLast && currentInstance != null && ! recursiveTraverser.isInScope( currentInstance ) )
+                    currentInstance = recursiveTraverser.getPrev( currentInstance );
+            }
         }
 
         if ( currentInstance == null )
@@ -422,6 +434,21 @@ public class IteratorBuilder
     IteratorBuilder forTwinsOf( EntityInstanceImpl initialInstance )
     {
         this.initialInstance = initialInstance;
+        return this;
+    }
+
+    /**
+     * If the scoping instance is part of a recursive structure, only iterate the scoping
+     * instance's level of the recursion: skip the instances under nested recursive children,
+     * which belong to a lower level.  This is what cursor navigation "within" a scoping entity
+     * means.  Default is false: iterate the whole subtree (e.g. getChildrenHier()).
+     *
+     * @param within
+     * @return this
+     */
+    IteratorBuilder withinRecursionLevel( boolean within )
+    {
+        this.withinRecursionLevel = within;
         return this;
     }
 
@@ -1055,6 +1082,77 @@ public class IteratorBuilder
         EntityDef getEntityDef()
         {
             return attributeDef.getEntityDef();
+        }
+    }
+
+    /**
+     * Wraps a hier traverser under a scoping instance that is part of a recursive structure
+     * (e.g. LOD_EntityParent, whose recursive child is LOD_EntityChild).  A recursive child
+     * instance plays the part of its recursive parent one level down, so the instances under it
+     * belong to that level, not to the scoping instance.  Without this, "SET CURSOR FIRST
+     * ER_AttributeRec WITHIN LOD_EntityParent" could find an attribute of a nested child entity
+     * (recursive children come first in hier order) and position the cursor down there.
+     */
+    private static class RecursiveScopeTraverser implements EntityTraverser
+    {
+        private final EntityTraverser    traverser;
+        private final EntityInstanceImpl scopingInstance;
+        private final EntityDef          scopingBaseDef;
+
+        RecursiveScopeTraverser( EntityTraverser traverser, EntityInstanceImpl scopingInstance )
+        {
+            this.traverser = traverser;
+            this.scopingInstance = scopingInstance;
+            this.scopingBaseDef = scopingInstance.getEntityDef().getBaseEntityDef();
+        }
+
+        /**
+         * True if ei is at the scoping instance's level: the first ancestor that plays the
+         * scoping entity's part (the entity itself or its recursive child) is the scoping instance.
+         */
+        boolean isInScope( EntityInstanceImpl ei )
+        {
+            if ( ei == scopingInstance )
+                return true;
+
+            for ( EntityInstanceImpl parent = ei.getParent(); parent != null; parent = parent.getParent() )
+            {
+                if ( parent == scopingInstance )
+                    return true;
+
+                if ( parent.getEntityDef().getBaseEntityDef() == scopingBaseDef )
+                    return false;  // ei is in a lower level of the recursion.
+            }
+
+            return false;
+        }
+
+        @Override
+        public EntityInstanceImpl getNext( EntityInstanceImpl ei )
+        {
+            do
+            {
+                ei = traverser.getNext( ei );
+            } while ( ei != null && ! isInScope( ei ) );
+
+            return ei;
+        }
+
+        @Override
+        public EntityInstanceImpl getPrev( EntityInstanceImpl ei )
+        {
+            do
+            {
+                ei = traverser.getPrev( ei );
+            } while ( ei != null && ! isInScope( ei ) );
+
+            return ei;
+        }
+
+        @Override
+        public EntityInstanceImpl getHeader()
+        {
+            return traverser.getHeader();
         }
     }
 }

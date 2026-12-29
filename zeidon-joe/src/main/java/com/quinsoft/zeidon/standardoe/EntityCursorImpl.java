@@ -1031,6 +1031,18 @@ class EntityCursorImpl implements EntityCursor
      * @param scopingEntity
      * @return
      */
+    /**
+     * Starts an iterator for cursor navigation within scopingEntity.  If the scoping entity is
+     * part of a recursive structure, only its own level of the recursion is searched (see
+     * IteratorBuilder.withinRecursionLevel).
+     */
+    private IteratorBuilder scopedIterator( EntityDef scopingEntity )
+    {
+        return new IteratorBuilder( getObjectInstance() )
+                        .withScoping( getScopingEntityInstance( scopingEntity ) )
+                        .withinRecursionLevel( true );
+    }
+
     private EntityInstanceImpl getScopingEntityInstance( EntityDef scopingEntity )
     {
         // If the entity for this cursor has no parent then scoping isn't required.
@@ -1105,8 +1117,7 @@ class EntityCursorImpl implements EntityCursor
         if ( scopingEntity == getEntityDef().getParent() )
             return setFirst();
 
-        currentIterator = new IteratorBuilder(getObjectInstance())
-                                    .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
                                     .forEntityDef( getEntityDef() )
                                     .setCursor( this )
                                     .build();
@@ -1158,8 +1169,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public CursorResult setFirst(AttributeDef attribute, Object value, EntityDef scopingEntity)
     {
-        currentIterator = new IteratorBuilder(getObjectInstance())
-                                    .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
                                     .forEntityDef( getEntityDef() )
                                     .setCursor( this )
                                     .withAttributeValue( attribute, value )
@@ -1235,8 +1245,7 @@ class EntityCursorImpl implements EntityCursor
         if ( scopingEntity == getEntityDef().getParent() )
             return setNext();
 
-        currentIterator = new IteratorBuilder(getObjectInstance())
-                                    .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
                                     .forEntityDef( getEntityDef() )
                                     .setCursor( this )
                                     .currentInstance( getEntityInstance() )
@@ -1283,8 +1292,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public CursorResult setNext( AttributeDef attribute, Object value, EntityDef scopingEntity)
     {
-        currentIterator = new IteratorBuilder(getObjectInstance())
-					        .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
 					        .forEntityDef( getEntityDef() )
 					        .setCursor( this )
 					        .currentInstance( getEntityInstance() )
@@ -1414,8 +1422,7 @@ class EntityCursorImpl implements EntityCursor
             return setPosition( position );
 
         EntityDef scopingEntity = getLodDef().getEntityDef( scopingEntityName );
-        EntityIterator<EntityInstanceImpl> iter = new IteratorBuilder(getObjectInstance())
-                                            .withScoping( getScopingEntityInstance( scopingEntity ) )
+        EntityIterator<EntityInstanceImpl> iter = scopedIterator( scopingEntity )
                                             .forEntityDef( getEntityDef() )
                                             .build();
 
@@ -2172,9 +2179,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public EntityIterator<? extends EntityInstance> eachEntity( EntityDef scopingEntity )
     {
-        EntityInstanceImpl scopingEi = getScopingEntityInstance( scopingEntity );
-        return new IteratorBuilder(getObjectInstance())
-                        .withScoping( scopingEi )
+        return scopedIterator( scopingEntity )
                         .forEntityDef( getEntityDef() )
                         .setCursor(EntityCursorImpl.this)
                         .build();
@@ -2199,8 +2204,7 @@ class EntityCursorImpl implements EntityCursor
         if ( scopingEntity == getEntityDef().getParent() )
             return setLast();
 
-        currentIterator = new IteratorBuilder(getObjectInstance())
-                                    .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
                                     .forEntityDef( getEntityDef() )
                                     .setCursor( this )
                                     .setLast()
@@ -2288,8 +2292,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public CursorResult setPrev(EntityDef scopingEntity)
     {
-        currentIterator = new IteratorBuilder(getObjectInstance())
-                                    .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
                                     .forEntityDef( getEntityDef() )
                                     .setCursor( this )
                                     .currentInstance( getEntityInstance() )
@@ -2313,8 +2316,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public CursorResult setPrev( AttributeDef attribute, Object value, EntityDef scopingEntity)
     {
-        currentIterator = new IteratorBuilder(getObjectInstance())
-					        .withScoping( getScopingEntityInstance( scopingEntity ) )
+        currentIterator = scopedIterator( scopingEntity )
 					        .forEntityDef( getEntityDef() )
 					        .setCursor( this )
 					        .currentInstance( getEntityInstance() )
@@ -2679,8 +2681,7 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public boolean hasAny(EntityDef scopingEntityDef)
     {
-        EntityIterator<EntityInstanceImpl> iter = new IteratorBuilder(getObjectInstance())
-                                            .withScoping( getScopingEntityInstance( scopingEntityDef ) )
+        EntityIterator<EntityInstanceImpl> iter = scopedIterator( scopingEntityDef )
                                             .forEntityDef( getEntityDef() )
                                             .build();
         return iter.hasNext();
@@ -2908,9 +2909,8 @@ class EntityCursorImpl implements EntityCursor
     @Override
     public boolean hasAny(AttributeDef attributeDef, Object value, EntityDef scopingEntityDef)
     {
-        EntityIterator<EntityInstanceImpl> iter = new IteratorBuilder(getObjectInstance())
+        EntityIterator<EntityInstanceImpl> iter = scopedIterator( scopingEntityDef )
                             .forEntityDef( getEntityDef() )
-                            .withScoping( getScopingEntityInstance( scopingEntityDef ) )
                             .withAttributeValue( attributeDef, value )
                             .build();
         return iter.hasNext();

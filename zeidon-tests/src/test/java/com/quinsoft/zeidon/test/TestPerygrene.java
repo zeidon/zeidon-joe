@@ -5,6 +5,8 @@ package com.quinsoft.zeidon.test;
 
 import com.quinsoft.zeidon.CursorPosition;
 import com.quinsoft.zeidon.CursorResult;
+import com.quinsoft.zeidon.EntityCursor;
+import com.quinsoft.zeidon.EntityInstance;
 import com.quinsoft.zeidon.ObjectEngine;
 import com.quinsoft.zeidon.Task;
 import com.quinsoft.zeidon.View;
@@ -13,6 +15,10 @@ import com.quinsoft.zeidon.utils.JoeUtils;
 import com.quinsoft.zeidon.vml.VmlObjectOperations;
 import com.quinsoft.zeidon.vml.zVIEW;
 import org.apache.commons.lang3.mutable.MutableInt;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -119,11 +125,11 @@ public class TestPerygrene
 		System.out.println( "===== Finished testRecursive ========" );
 	}
 
-	// TODO: Some day we need to fix this but it's complex and an edge case.
+	// Fixed 2026-12-28: scoped cursor searches stay at the scoping instance's recursion level.
 	@Test
 	public void SetCursorFirstHierError()
 	{
-		assumeThat( "Run all failing tests", JoeUtils.getEnvProperty( "runAllTests" ), is( "true" ) );
+		//assumeThat( "Run all failing tests", JoeUtils.getEnvProperty( "runAllTests" ), is( "true" ) );
 
 	    View         testview;
 		testview = perygrene.activateEmptyObjectInstance( "qDrvShift" );
@@ -133,11 +139,106 @@ public class TestPerygrene
         System.out.println("===== Finished SetCursorFirstHierError ========");
 	}
 
+	/**
+	 * Cursor navigation WITHIN a recursive scoping entity must stay at the scoping instance's
+	 * level of the recursion.  qDrvShift.LOD (a TZZOLODO OI): LOD_EntityParent DriverShift has
+	 * recursive LOD_EntityChild entities (Driver, DriverPerson, ...) that come before its own
+	 * LOD_AttributeRecs in hier order and have ER_AttributeRecs of their own (e.g. DriverPerson.LastName).
+	 */
+	@Test
+	public void testScopedNavigationInRecursiveLod()
+	{
+		View testview = perygrene.activateEmptyObjectInstance( "qDrvShift" );
+		View vLOD = new PerygreneVmlTester( testview ).loadQDrvShiftLod( testview );
+		final String scope = "LOD_EntityParent";
+		EntityCursor parent = vLOD.cursor( scope );
+		EntityCursor er = vLOD.cursor( "ER_AttributeRec" );
+		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
+
+		// DriverShift's own attributes, read through its direct LOD_AttributeRec children.
+		List<String> expected = new ArrayList<>();
+		for ( EntityInstance attr : vLOD.cursor( "LOD_AttributeRec" ).eachEntity() )
+		{
+			if ( er.checkExistenceOfEntity().isSet() )
+				expected.add( er.getAttribute( "Name" ).getString() );
+		}
+		Assert.assertTrue( "DriverShift should have an ID attribute", expected.contains( "ID" ) );
+		Assert.assertFalse( "LastName belongs to DriverPerson, not DriverShift", expected.contains( "LastName" ) );
+
+		// setFirst/setNext within the scope.
+		List<String> found = new ArrayList<>();
+		for ( CursorResult rc = er.setFirst( scope ); rc.isSet(); rc = er.setNext( scope ) )
+		{
+			found.add( er.getAttribute( "Name" ).getString() );
+			Assert.assertEquals( "setFirst/setNext moved the view down the recursion",
+			                     "DriverShift", parent.getAttribute( "Name" ).getString() );
+		}
+		Assert.assertEquals( "setFirst/setNext within " + scope, expected, found );
+
+		// setLast/setPrev within the scope.
+		found.clear();
+		for ( CursorResult rc = er.setLast( scope ); rc.isSet(); rc = er.setPrev( scope ) )
+		{
+			found.add( er.getAttribute( "Name" ).getString() );
+			Assert.assertEquals( "setLast/setPrev moved the view down the recursion",
+			                     "DriverShift", parent.getAttribute( "Name" ).getString() );
+		}
+		Collections.reverse( found );
+		Assert.assertEquals( "setLast/setPrev within " + scope, expected, found );
+
+		// setFirst/setNext/setPrev with an attribute value.  (setLast with an attribute value
+		// and scoping isn't implemented in the engine, so start setPrev from setLast( scope ).)
+		Assert.assertTrue( er.setFirst( "Name", "ID", scope ).isSet() );
+		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
+		Assert.assertFalse( "DriverShift has one ID", er.setNext( "Name", "ID", scope ).isSet() );
+		Assert.assertNotEquals( "ID", expected.get( expected.size() - 1 ) );
+		Assert.assertTrue( er.setLast( scope ).isSet() );
+		Assert.assertTrue( er.setPrev( "Name", "ID", scope ).isSet() );
+		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
+		Assert.assertFalse( "DriverShift has one ID", er.setPrev( "Name", "ID", scope ).isSet() );
+		Assert.assertFalse( "LastName is only in a nested entity", er.setFirst( "Name", "LastName", scope ).isSet() );
+
+		// setPosition within the scope.
+		Assert.assertTrue( er.setPosition( expected.size() - 1, scope ).isSet() );
+		Assert.assertEquals( expected.get( expected.size() - 1 ), er.getAttribute( "Name" ).getString() );
+		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
+
+		// eachEntity within the scope.
+		found.clear();
+		for ( EntityInstance ei : er.eachEntity( scope ) )
+			found.add( ei.getAttribute( "Name" ).getString() );
+		Assert.assertEquals( "eachEntity within " + scope, expected, found );
+		Assert.assertEquals( "DriverShift", parent.getAttribute( "Name" ).getString() );
+
+		// hasAny within the scope.
+		Assert.assertTrue( er.hasAny( scope ) );
+		Assert.assertTrue( er.hasAny( "Name", "ID", scope ) );
+		Assert.assertFalse( "LastName is only in a nested entity", er.hasAny( "Name", "LastName", scope ) );
+
+		// Walking all of DriverShift's children (getChildrenHier) still includes the nested entities.
+		boolean sawLastName = false;
+		for ( EntityInstance ei : parent.getEntityInstance().getChildrenHier( false, false, false ) )
+		{
+			if ( ei.getEntityDef().getName().equals( "ER_AttributeRec" ) &&
+			     ei.getAttribute( "Name" ).getString().equals( "LastName" ) )
+				sawLastName = true;
+		}
+		Assert.assertTrue( "getChildrenHier should include nested entities' attributes", sawLastName );
+	}
+
 	private class PerygreneVmlTester extends VmlObjectOperations
 	{
 		public PerygreneVmlTester( View view )
 		{
 			super( view );
+		}
+
+		View loadQDrvShiftLod( View ViewToWindow )
+		{
+		   zVIEW vLOD = new zVIEW( );
+		   int nRC = SfActivateSysOI_FromFile( vLOD, "TZZOLODO", ViewToWindow, "target/test-classes/testdata/perygrene/qDrvShift.LOD", zSINGLE );
+		   Assert.assertTrue( "Could not load qDrvShift.LOD", nRC >= 0 );
+		   return vLOD.getView();
 		}
 
 		public int
